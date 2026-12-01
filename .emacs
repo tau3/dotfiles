@@ -253,12 +253,10 @@
  (keymap-set evil-normal-state-map "C-/" #'comment-line)
  (keymap-set evil-insert-state-map "C-/" #'comment-line)
  (evil-define-operator tau3/evil-comment-lines (beg end)
-   "Comment or uncomment whole lines between BEG and END."
    :move-point nil
    (let ((beg (save-excursion (goto-char beg) (line-beginning-position)))
          (end (save-excursion
                 (goto-char end)
-                ;; A line-wise range ends at the start of the next line.
                 (when (and (bolp) (> (point) beg))
                   (backward-char))
                 (line-end-position))))
@@ -309,6 +307,7 @@
  :ensure t
  :hook
  (after-init . global-diff-hl-mode)
+ (after-init . global-diff-hl-show-hunk-mouse-mode)
  (magit-pre-refresh . diff-hl-magit-pre-refresh)
  (magit-post-refresh . diff-hl-magit-post-refresh)
  :config (diff-hl-flydiff-mode 1)
@@ -359,7 +358,6 @@
   'ghostel--forward-scroll-event
   :around #'tau3/ghostel-alt-screen-wheel)
  (defun tau3/ghostel-copy-and-exit ()
-   "Copy the visual selection and leave copy mode, like Enter in tmux."
    (interactive)
    (evil-yank evil-visual-beginning evil-visual-end (evil-visual-type))
    (evil-exit-visual-state)
@@ -387,6 +385,7 @@
  :custom
  (org-emphasis-alist
   '(("*" (bold :foreground "Orange"))
+    ("/" italic)
     ("_" underline)
     ("=" (:background "maroon" :foreground "white"))
     ("~" (:background "deep sky blue" :foreground "MidnightBlue"))
