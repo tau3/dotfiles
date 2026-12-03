@@ -17,7 +17,7 @@
  '(eglot-ignored-server-capabilities '(:inlayHintProvider))
  '(elisp-autofmt-python-bin "/usr/bin/python3")
  '(package-selected-packages
-   '(ace-window async avy consult consult-dir consult-eglot corfu dape dash dashboard diff-hl difftastic dired-hide-dotfiles dirvish doom-themes elisp-autofmt evil evil-collection evil-visualstar exec-path-from-shell expand-region gcmh ghostel haskell-ts-mode jinx latex-preview-pane magit magit-delta marginalia markdown-mode nerd-icons openwith orderless rainbow-delimiters reverse-im solaire-mode sudo-edit vertico vundo which-key xclip)))
+   '(ace-window async avy consult consult-dir consult-eglot corfu dape dash dashboard diff-hl difftastic dired-hide-dotfiles dirvish doom-themes elisp-autofmt evil evil-collection evil-visualstar exec-path-from-shell expand-region gcmh ghostel haskell-ts-mode jinx latex-preview-pane magit magit-delta marginalia markdown-mode nerd-icons openwith orderless projectile rainbow-delimiters reverse-im solaire-mode sudo-edit treemacs vertico vundo which-key xclip)))
 
 (defun tau3/open-new-tab ()
   (interactive)
@@ -47,8 +47,10 @@
  (make-backup-files nil)
  (recentf-max-saved-items 100)
  (mouse-drag-and-drop-region t)
- (split-width-threshold 152 "Force allow vertical split on laptop with fira code 11.")
- (major-mode-remap-alist '((c++-mode . c++-ts-mode)))
+ (split-width-threshold
+  152 "Force allow vertical split on laptop with fira code 11.")
+ (major-mode-remap-alist
+  '((c++-mode . c++-ts-mode) (java-mode . java-ts-mode)))
  (display-line-numbers-type 'relative)
  :hook
  (prog-mode . display-line-numbers-mode)
@@ -74,7 +76,24 @@
  (keymap-global-set "C-x g" #'tau3/magit-new-tab)
  (keymap-global-set "C-;" #'avy-goto-char)
  (keymap-global-set "<f12>" #'which-key-show-top-level)
- (keymap-global-unset "<f11>"))
+ (keymap-global-unset "<f11>")
+ (keymap-set prog-mode-map "M-e" #'projectile-recentf))
+
+;; auto-save in prog mode
+(defun tau3/save-prog-buffers ()
+  (dolist (buf (buffer-list))
+    (with-current-buffer buf
+      (when (and buffer-file-name
+                 (buffer-modified-p)
+                 (derived-mode-p 'prog-mode)
+                 (verify-visited-file-modtime buf)
+                 (file-writable-p buffer-file-name))
+        (let ((inhibit-message t))
+          (save-buffer))))))
+(defvar tau3/save-prog-buffers-timer
+  (run-with-idle-timer 1 t #'tau3/save-prog-buffers))
+(add-function
+ :after after-focus-change-function #'tau3/save-prog-buffers)
 
 (use-package
  tab-bar
@@ -91,7 +110,10 @@
  :custom
  (doom-themes-enable-bold t) ; if nil, bold is universally disabled
  (doom-themes-enable-italic t) ; if nil, italics is universally disabled
- :config (load-theme 'doom-one t) (doom-themes-org-config))
+ :config
+ (load-theme 'doom-one t)
+ (doom-themes-org-config)
+ (doom-themes-treemacs-config))
 
 (use-package solaire-mode :hook (after-init . solaire-global-mode))
 (use-package which-key :hook (after-init . which-key-mode))
@@ -135,9 +157,9 @@
    "sudo:root"))
  :config
  (defun tau3/consult-recent-file-other-window ()
-  (interactive)
-  (let ((consult--buffer-display #'switch-to-buffer-other-window))
-    (consult-recent-file)))
+   (interactive)
+   (let ((consult--buffer-display #'switch-to-buffer-other-window))
+     (consult-recent-file)))
  :bind
  ("C-x b" . consult-buffer)
  ("C-x j" . consult-recent-file)
@@ -158,16 +180,16 @@
 
 (use-package dired-async :after dired :config (dired-async-mode 1))
 
-(define-minor-mode tau3/dirvish-side-tree-mode
-  "Tree-style mouse and TAB bindings for the `dirvish-side' window."
-  :keymap
-  (define-keymap
-   "<mouse-1>" #'dirvish-subtree-toggle-or-open
-   "<mouse-2>" #'dirvish-subtree-toggle-or-open
-   "TAB" #'dirvish-subtree-toggle))
-(defun tau3/dirvish-side-setup ()
-  (when (and (dirvish-curr) (eq (dv-type (dirvish-curr)) 'side))
-    (tau3/dirvish-side-tree-mode 1)))
+(use-package
+ treemacs
+ :ensure t
+ :defer t
+ :init
+ (with-eval-after-load 'evil
+   (evil-set-initial-state 'treemacs-mode 'emacs))
+ (with-eval-after-load 'ace-window
+   (setq aw-ignored-buffers
+         (delq 'treemacs-mode aw-ignored-buffers))))
 
 (use-package
  dirvish
@@ -180,12 +202,9 @@
  (dirvish-mode-line-format
   '(:left (sort symlink) :right (omit yank index)))
  (dirvish-attributes '(file-time file-size vc-state))
- ;; Treemacs-like tree only in the `dirvish-side' window.
- (dirvish-side-attributes '(vc-state subtree-state nerd-icons collapse))
  :hook
  (dired-mode . dired-hide-dotfiles-mode)
  (dired-mode . auto-revert-mode)
- :config (add-hook 'dirvish-setup-hook #'tau3/dirvish-side-setup)
  :bind ; Bind `dirvish|dirvish-side|dirvish-dwim' as you see fit
  (:map
   dired-mode-map
@@ -248,19 +267,26 @@
  (keymap-unset evil-motion-state-map "<down-mouse-1>")
  (dolist (map
           (list
-           evil-motion-state-map evil-insert-state-map evil-emacs-state-map))
+           evil-motion-state-map
+           evil-insert-state-map
+           evil-emacs-state-map))
    (keymap-unset map "C-w"))
  (keymap-set evil-normal-state-map "C-/" #'comment-line)
  (keymap-set evil-insert-state-map "C-/" #'comment-line)
- (evil-define-operator tau3/evil-comment-lines (beg end)
-   :move-point nil
-   (let ((beg (save-excursion (goto-char beg) (line-beginning-position)))
-         (end (save-excursion
-                (goto-char end)
-                (when (and (bolp) (> (point) beg))
-                  (backward-char))
-                (line-end-position))))
-     (comment-or-uncomment-region beg end)))
+ (evil-define-operator
+  tau3/evil-comment-lines (beg end)
+  :move-point nil
+  (let ((beg
+         (save-excursion
+           (goto-char beg)
+           (line-beginning-position)))
+        (end
+         (save-excursion
+           (goto-char end)
+           (when (and (bolp) (> (point) beg))
+             (backward-char))
+           (line-end-position))))
+    (comment-or-uncomment-region beg end)))
  (keymap-set evil-visual-state-map "C-/" #'tau3/evil-comment-lines)
  (keymap-unset evil-normal-state-map "C-p")
  (keymap-unset evil-insert-state-map "C-p")
@@ -310,9 +336,16 @@
  (after-init . global-diff-hl-show-hunk-mouse-mode)
  (magit-pre-refresh . diff-hl-magit-pre-refresh)
  (magit-post-refresh . diff-hl-magit-post-refresh)
- :config (diff-hl-flydiff-mode 1)
+ :config
+ (diff-hl-flydiff-mode 1)
  (unless (display-graphic-p)
-   (diff-hl-margin-mode 1)))
+   (diff-hl-margin-mode 1))
+ (with-eval-after-load 'diff-hl-show-hunk-inline
+   (evil-make-overriding-map
+    diff-hl-show-hunk-inline-transient-mode-map 'normal)
+   (add-hook
+    'diff-hl-show-hunk-inline-transient-mode-hook
+    #'evil-normalize-keymaps)))
 
 (use-package
  ghostel
@@ -348,10 +381,14 @@
    (if (and ghostel--term
             (ghostel-alt-screen-p)
             (not (ghostel--mouse-tracking-p ghostel--term)))
-       (cl-letf (((symbol-function 'ghostel--mouse-tracking-p) #'always)
+       (cl-letf (((symbol-function 'ghostel--mouse-tracking-p)
+                  #'always)
                  ((symbol-function 'ghostel--mouse-event)
                   (lambda (_term _action btn &rest _)
-                    (ghostel-send-key (if (eq btn 4) "up" "down")))))
+                    (ghostel-send-key
+                     (if (eq btn 4)
+                         "up"
+                       "down")))))
          (funcall orig event button))
      (funcall orig event button)))
  (advice-add
@@ -359,13 +396,17 @@
   :around #'tau3/ghostel-alt-screen-wheel)
  (defun tau3/ghostel-copy-and-exit ()
    (interactive)
-   (evil-yank evil-visual-beginning evil-visual-end (evil-visual-type))
+   (evil-yank
+    evil-visual-beginning evil-visual-end (evil-visual-type))
    (evil-exit-visual-state)
    (ghostel-readonly-exit))
  (dolist (map
-          (list ghostel-readonly-mode-map ghostel-readonly-fast-exit-mode-map))
+          (list
+           ghostel-readonly-mode-map
+           ghostel-readonly-fast-exit-mode-map))
    (dolist (key '("RET" "<return>"))
-     (evil-define-key 'visual map (kbd key) #'tau3/ghostel-copy-and-exit))))
+     (evil-define-key
+      'visual map (kbd key) #'tau3/ghostel-copy-and-exit))))
 
 (defun tau3/ghostel-split-right ()
   (interactive)
@@ -398,7 +439,7 @@
  :bind
  (:map
   eglot-mode-map
-  ("M-n" . dirvish-side)
+  ("M-n" . treemacs)
   ("C-M-l" . eglot-format-buffer)
   ("M-RET" . eglot-code-action-quickfix)
   ("<f2>" . flymake-goto-next-error)
@@ -413,6 +454,10 @@
   (corfu-mode))
 (add-hook 'c++-ts-mode-hook 'tau3/init-lsp)
 (add-hook 'haskell-ts-mode-hook 'tau3/init-lsp)
+(add-hook 'java-ts-mode-hook 'tau3/init-lsp)
+(with-eval-after-load 'java-ts-mode
+  (keymap-set
+   java-ts-mode-map "C-S-<f10>" #'projectile-run-test-at-point))
 
 (let ((my-ghcup-path (expand-file-name "~/.ghcup/bin")))
   (setenv "PATH" (concat my-ghcup-path ":" (getenv "PATH")))
